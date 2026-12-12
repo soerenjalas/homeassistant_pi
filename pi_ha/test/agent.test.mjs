@@ -67,7 +67,7 @@ test("SDK codemode reaches HA MCP; writes require approval and shell is blocked"
     assert.doesNotMatch(JSON.stringify(shell.content), /"output":"unsafe/);
     assert.match(JSON.stringify(shell.content), /not permitted|not a function|Unknown|not callable|not available|does not exist/i);
     const openai = chat.listModels().find((group) => group.provider === "openai-codex");
-    const nextModel = openai.models.find((model) => model.id !== session.model.id);
+    const nextModel = openai.models.find((model) => model.id === "gpt-6.3-astra");
     assert.ok(nextModel);
     const messagesBefore = session.messages.length;
     await chat.selectModel(`openai-codex/${nextModel.id}`);

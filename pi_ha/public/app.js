@@ -19,6 +19,12 @@ async function action(path, body = {}) {
   try { await api(path, body); await update(); }
   catch (error) { $("error").textContent = error.message; }
 }
+function nearBottom() {
+  return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 150;
+}
+function scrollToBottom() {
+  window.scrollTo(0, document.documentElement.scrollHeight);
+}
 function message(role, text) {
   const article = document.createElement("article"); article.className = role;
   const label = document.createElement("small"); label.textContent = role === "user" ? "Du" : "Pi";
@@ -31,9 +37,9 @@ function message(role, text) {
       code.parentElement.replaceWith(host);
       void import("./charts.js").then(({ renderChart }) => {
         if (!host.isConnected) return;
-        const follow = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 150;
+        const follow = nearBottom();
         renderChart(host, code.textContent);
-        if (follow) window.scrollTo(0, document.documentElement.scrollHeight);
+        if (follow) scrollToBottom();
       }).catch(() => { host.textContent = "Diagramm konnte nicht geladen werden."; });
     }
   } else content.textContent = text;
@@ -41,6 +47,7 @@ function message(role, text) {
 }
 async function update() {
   const state = await api("status");
+  const follow = nearBottom();
   $("status").textContent = `${state.model} · ${state.busy ? "Arbeitet …" : state.authenticated ? "Bereit" : "Nicht angemeldet"} · ${state.mcpBackend} · ${state.mcpTools} Werkzeuge`;
   if (!modelsLoaded) {
     const catalog = await api("models");
@@ -70,16 +77,15 @@ async function update() {
   $("error").textContent = state.error || "";
   $("activity").textContent = state.activity ? `Werkzeug: ${state.activity.replace("mcp__homeassistant__", "")}` : "";
   const nextKey = JSON.stringify([state.messages, state.draft]);
+  const nextApprovals = JSON.stringify(state.approvals);
+  const contentChanged = nextKey !== messagesKey || nextApprovals !== approvalsKey;
   if (nextKey !== messagesKey) {
-    const nearBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 150;
     const nodes = state.messages.map((m) => message(m.role, m.text));
     if (state.draft) nodes.push(message("assistant", state.draft));
     if (!nodes.length) nodes.push(message("assistant", "Frag mich nach dem Zustand deines Zuhauses, Verläufen oder Gerätesteuerung. Änderungen werden dir vor der Ausführung zur Bestätigung gezeigt."));
     for (const chart of $("messages").querySelectorAll(".chart")) chart._plotCleanup?.();
     $("messages").replaceChildren(...nodes); messagesKey = nextKey;
-    if (nearBottom) window.scrollTo(0, document.documentElement.scrollHeight);
   }
-  const nextApprovals = JSON.stringify(state.approvals);
   if (nextApprovals !== approvalsKey) {
     $("approvals").replaceChildren();
     for (const pending of state.approvals) {
@@ -95,6 +101,7 @@ async function update() {
     }
     approvalsKey = nextApprovals;
   }
+  if (follow && contentChanged) scrollToBottom();
 }
 $("composer").onsubmit = async (event) => {
   event.preventDefault(); if (sending) return;
@@ -130,6 +137,8 @@ async function poll() {
 }
 const footer = document.querySelector("footer");
 new ResizeObserver(() => {
+  const follow = nearBottom();
   document.documentElement.style.setProperty("--composer-height", `${footer.offsetHeight}px`);
+  if (follow) scrollToBottom();
 }).observe(footer);
 poll();

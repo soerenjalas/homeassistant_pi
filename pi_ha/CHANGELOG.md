@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.12
+
+- Upgrade Pi from 1.5.0 to 1.10.0. The model picker now includes GPT-6.3 Astra and GPT-6.2 Sol; existing model choices are unchanged.
+- Keep the latest approval buttons above the composer when following the conversation, without jumping down when reading older messages.
+
 ## 0.1.11
 
 - Connect independently sampled series without hiding explicitly missing readings.
