@@ -34,9 +34,11 @@ and remove wrong or outdated ones with memory_forget by id.
 To visualize numbers, call make_chart and include its returned chart block verbatim. For history, use Unix timestamps in milliseconds, not minutes since midnight. Omit timestamps belonging only to other series; use null for known unavailable readings so gaps stay visible.
 Verify successful changes and clearly distinguish advice from work actually performed.`;
 
-function textContent(message) {
+export function textContent(message) {
   if (typeof message.content === "string") return message.content;
-  return (message.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+  // Image parts are never re-sent to the browser on polls (bandwidth + privacy); history shows a marker.
+  return (message.content ?? []).map((part) => (part.type === "text" ? part.text : part.type === "image" ? "[Bild]" : ""))
+    .filter(Boolean).join("\n");
 }
 
 export class Chat {
@@ -232,12 +234,12 @@ export class Chat {
     return session;
   }
 
-  async run(message) {
+  async run(message, images = []) {
     if (this.busy || this.login.active) throw new Error("A request is already running");
     this.busy = true; this.cancelled = false; this.error = ""; this.draft = ""; this.activity = "";
     try {
       const session = await this.getSession();
-      if (!this.cancelled) await session.prompt(message);
+      if (!this.cancelled) await session.prompt(message, { images });
     }
     catch (error) { this.error = error.message; }
     finally { this.approvals.cancel(); this.busy = false; this.activity = ""; this.draft = ""; }

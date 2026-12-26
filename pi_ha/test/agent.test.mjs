@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { Chat } from "../agent.mjs";
+import { Chat, textContent } from "../agent.mjs";
 
 async function startFakeMcp(tools) {
   const calls = [];
@@ -216,6 +216,44 @@ test("memory_enabled: false disables the memory store and its tools", { timeout:
     const execute = makeExecutor(session);
     const result = await execute('try { await tools.memory_save({fact:"hello world test"}); text("unexpected"); } catch (e) { text("blocked: " + e.message); }');
     assert.match(JSON.stringify(result.content), /blocked:/, "memory tools are not registered when disabled");
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("textContent marks image parts without leaking image data into status polls", () => {
+  assert.equal(textContent({ content: "plain" }), "plain");
+  assert.equal(
+    textContent({ content: [{ type: "text", text: "look at this" }, { type: "image", data: "SECRET-BASE64", mimeType: "image/jpeg" }] }),
+    "look at this\n[Bild]",
+  );
+  assert.equal(textContent({ content: [{ type: "image", data: "SECRET-BASE64", mimeType: "image/png" }] }), "[Bild]");
+  assert.doesNotMatch(textContent({ content: [{ type: "image", data: "SECRET-BASE64", mimeType: "image/png" }] }), /SECRET/);
+});
+
+test("run passes images through to session.prompt", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url }).init();
+    const session = await chat.getSession();
+    await waitForTools(session, "mcp__homeassistant__", 1);
+    const calls = [];
+    session.prompt = async (text, options) => { calls.push({ text, options }); };
+    const images = [{ type: "image", data: "/9j/4AAQ", mimeType: "image/jpeg" }];
+    await chat.run("describe this", images);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].text, "describe this");
+    assert.deepEqual(calls[0].options.images, images);
+    assert.equal(chat.busy, false, "busy cleared after the run");
+    await chat.run("", images);
+    assert.equal(calls[1].text, "", "image-only messages flow through with empty text");
+    assert.deepEqual(calls[1].options.images, images);
   } finally {
     if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     chat?.session?.dispose();

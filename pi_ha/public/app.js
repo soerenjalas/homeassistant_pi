@@ -6,6 +6,8 @@ import { createMessageList } from "./message-list.js";
 const renderMarkdown = createMarkdownRenderer(marked, DOMPurify);
 const $ = (id) => document.getElementById(id);
 let approvalsKey = "", sending = false, modelsLoaded = false, selectingModel = false;
+let attachments = [];
+const MAX_ATTACHMENTS = 4, MAX_IMAGE_DIM = 1568, MAX_IMAGE_B64 = 3_400_000;
 async function api(path, body) {
   const response = await fetch(`api/${path}`, {
     cache: "no-store", signal: AbortSignal.timeout(20000), ...(body === undefined ? {} : {
@@ -51,6 +53,88 @@ function message(role, text) {
   article.append(label, content); return article;
 }
 const messageList = createMessageList($("messages"), message, "Frag mich nach dem Zustand deines Zuhauses, Verläufen oder Gerätesteuerung. Änderungen werden dir vor der Ausführung zur Bestätigung gezeigt.");
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Bild konnte nicht geladen werden")); };
+    img.src = url;
+  });
+}
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Bild konnte nicht gelesen werden"));
+    reader.readAsDataURL(blob);
+  });
+}
+// Downscale to a transport-friendly JPEG; the SDK re-fits to the model's exact limits server-side.
+async function downscaleImage(file) {
+  const img = await loadImage(file);
+  let maxDim = MAX_IMAGE_DIM, quality = 0.85;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h); // flatten transparency for JPEG
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob) throw new Error("Bild konnte nicht verarbeitet werden");
+    const data = await blobToBase64(blob);
+    if (data.length <= MAX_IMAGE_B64) {
+      return { data, mimeType: "image/jpeg", previewUrl: URL.createObjectURL(blob), name: file.name };
+    }
+    maxDim = Math.round(maxDim * 0.7);
+    quality = Math.max(0.4, quality - 0.15);
+  }
+  throw new Error("Bild ist auch nach Verkleinerung zu groß");
+}
+function renderAttachments() {
+  const box = $("attachments");
+  box.hidden = attachments.length === 0;
+  box.replaceChildren(...attachments.map((a, i) => {
+    const item = document.createElement("span"); item.className = "attachment";
+    const img = document.createElement("img"); img.src = a.previewUrl; img.alt = a.name;
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.textContent = "×";
+    remove.setAttribute("aria-label", `Bild ${a.name} entfernen`);
+    remove.onclick = () => { URL.revokeObjectURL(a.previewUrl); attachments.splice(i, 1); renderAttachments(); };
+    item.append(img, remove);
+    return item;
+  }));
+}
+function clearAttachments() {
+  for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
+  attachments = [];
+  renderAttachments();
+}
+async function addFiles(files) {
+  const room = MAX_ATTACHMENTS - attachments.length;
+  if (room <= 0) { $("error").textContent = `Maximal ${MAX_ATTACHMENTS} Bilder pro Nachricht`; return; }
+  for (const file of files.slice(0, room)) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      $("error").textContent = `${file.name}: nur JPEG, PNG oder WebP werden akzeptiert`;
+      continue;
+    }
+    try {
+      attachments.push(await downscaleImage(file));
+      $("error").textContent = "";
+    } catch (error) { $("error").textContent = `${file.name}: ${error.message}`; }
+  }
+  renderAttachments();
+}
+$("attach").onclick = () => $("file-input").click();
+$("file-input").onchange = (event) => { void addFiles([...event.target.files]); event.target.value = ""; };
+document.addEventListener("paste", (event) => {
+  const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+  if (files.length) { event.preventDefault(); void addFiles(files); }
+});
 async function update() {
   const state = await api("status");
   const follow = nearBottom();
@@ -78,6 +162,7 @@ async function update() {
   if (state.login.url) $("login-url").href = state.login.url;
   $("login-code").textContent = state.login.code || "";
   $("send").disabled = state.busy || !state.authenticated || sending || selectingModel;
+  $("attach").disabled = state.busy || !state.authenticated || sending || selectingModel;
   $("new").disabled = state.busy || !state.authenticated || state.login.active;
   $("stop").hidden = !state.busy && !state.login.active;
   $("error").textContent = state.error || "";
@@ -104,9 +189,14 @@ async function update() {
 }
 $("composer").onsubmit = async (event) => {
   event.preventDefault(); if (sending) return;
-  const text = $("prompt").value.trim(); if (!text) return;
-  sending = true; $("send").disabled = true;
-  try { await api("prompt", { message: text }); $("prompt").value = ""; }
+  const text = $("prompt").value.trim();
+  if (!text && !attachments.length) return;
+  sending = true; $("send").disabled = true; $("attach").disabled = true;
+  try {
+    await api("prompt", { message: text, images: attachments.map((a) => ({ data: a.data, mimeType: a.mimeType })) });
+    $("prompt").value = "";
+    clearAttachments();
+  }
   catch (error) { $("error").textContent = error.message; }
   finally { sending = false; }
 };

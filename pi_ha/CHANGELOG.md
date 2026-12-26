@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19
+
+- Send pictures to the agent: 📎 attach button (camera/gallery on mobile) and clipboard paste in the composer, up to 4 images per message, with or without text. Images are downscaled client-side to max 1568px JPEG, validated server-side (mime allowlist, magic-byte sniffing, base64 and decoded-size caps), and passed to `session.prompt` — the SDK re-fits them to the model's limits. Images go to the selected LLM provider and persist in session files, but are never re-sent to the browser on polls; history shows a `[Bild]` marker.
+
 ## 0.1.18
 
 - Mark the session-start memory digest header as automatic too: it now reads `## Household memory (automatic, may be irrelevant)`, matching the per-turn recall block, so injected memories are consistently labeled for the model.

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Chat } from "./agent.mjs";
 import { requireUser } from "./security.mjs";
 import { mcpConfig, websearchConfig, redactMcpText } from "./mcp-config.mjs";
+import { validateImages } from "./image-input.mjs";
 
 process.umask(0o077);
 const options = JSON.parse(await readFile(process.env.PI_HA_OPTIONS || "/data/options.json", "utf8"));
@@ -54,11 +55,11 @@ async function getChat(user) {
     new Promise((_, reject) => setTimeout(() => reject(new Error("App-Initialisierung dauert über 15 s")), 15000)),
   ]);
 }
-async function jsonBody(request) {
+async function jsonBody(request, maxBytes = 65536) {
   let size = 0; const chunks = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 65536) throw Object.assign(new Error("Request too large"), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error("Request too large"), { status: 413 });
     chunks.push(chunk);
   }
   try {
@@ -89,13 +90,17 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && path === "/api/models") { json(response, 200, { groups: chat.listModels() }); return; }
     if (request.method === "GET" && path === "/api/status") { json(response, 200, await chat.status()); return; }
     if (request.method !== "POST") { json(response, 404, { error: "Not found" }); return; }
-    const body = await jsonBody(request);
+    // Prompt bodies may carry base64 images; all other endpoints keep the small default cap.
+    const body = await jsonBody(request, path === "/api/prompt" ? 12 * 1024 * 1024 : 65536);
     if (path === "/api/prompt") {
-      if (typeof body.message !== "string" || !body.message.trim() || body.message.length > 20000) {
-        json(response, 400, { error: "Message must contain 1–20000 characters" }); return;
+      const images = validateImages(body.images);
+      if (images.error) { json(response, 400, { error: images.error }); return; }
+      const text = typeof body.message === "string" ? body.message.trim() : "";
+      if (text.length > 20000 || (!text && !images.value.length)) {
+        json(response, 400, { error: "Message must contain text (up to 20000 characters) or up to 4 images" }); return;
       }
       if (chat.busy || chat.login.active) { json(response, 409, { error: "A request is already active" }); return; }
-      void chat.run(body.message.trim());
+      void chat.run(text, images.value);
     } else if (path === "/api/stop") {
       await chat.stop();
     } else if (path === "/api/new") {
