@@ -28,6 +28,7 @@ const assets = new Map(await Promise.all([
   ["/markdown.js", "markdown.js", "text/javascript; charset=utf-8"],
   ["/charts.js", "charts.js", "text/javascript; charset=utf-8"],
   ["/tables.js", "tables.js", "text/javascript; charset=utf-8"],
+  ["/message-list.js", "message-list.js", "text/javascript; charset=utf-8"],
   ["/style.css", "style.css", "text/css; charset=utf-8"],
 ].map(async ([route, file, type]) => [route, { type, data: await readFile(new URL(`public/${file}`, import.meta.url)) }])));
 const vendorTypes = new Map([["/vendor/uplot.css", "text/css; charset=utf-8"]]);
@@ -40,13 +41,17 @@ for (const [route, file] of [
 const chats = new Map();
 async function getChat(user) {
   if (!chats.has(user)) {
-    const promise = Promise.race([
-      new Chat(join(dataDir, user), config).init(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("App-Initialisierung dauert über 15 s")), 15000)),
-    ]).catch((error) => { chats.delete(user); throw error; });
+    // Store the raw init promise: a caller-side timeout must not abandon it, or the next
+    // request would build a second Chat (and ModelRuntime) over the same auth.json, racing
+    // OAuth token refreshes. Genuine failures still evict so a later request retries fresh.
+    const promise = new Chat(join(dataDir, user), config).init();
     chats.set(user, promise);
+    promise.catch(() => { if (chats.get(user) === promise) chats.delete(user); });
   }
-  return chats.get(user);
+  return Promise.race([
+    chats.get(user),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("App-Initialisierung dauert über 15 s")), 15000)),
+  ]);
 }
 async function jsonBody(request) {
   let size = 0; const chunks = [];

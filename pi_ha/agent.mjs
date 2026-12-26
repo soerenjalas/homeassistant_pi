@@ -36,6 +36,7 @@ function textContent(message) {
 
 export class Chat {
   session;
+  sessionPromise;
   busy = false;
   error = "";
   draft = "";
@@ -111,6 +112,19 @@ export class Chat {
 
   async getSession(fresh = false) {
     if (this.session) return this.session;
+    // Share an in-flight initialization. A status poll that times out must not lead to a
+    // second session (second MCP connection, interleaved messages) for the same directory.
+    if (this.sessionPromise) return this.sessionPromise;
+    const promise = this.createSession(fresh).then((session) => { this.session = session; return session; });
+    this.sessionPromise = promise;
+    try {
+      return await promise;
+    } finally {
+      if (this.sessionPromise === promise) this.sessionPromise = undefined;
+    }
+  }
+
+  async createSession(fresh) {
     if (!this.runtime.hasConfiguredAuth("openai-codex")) throw new Error("Please sign in with OpenAI first");
     const model = this.runtime.getModel(this.selectedModel.provider, this.selectedModel.model);
     if (!model) throw new Error(`Model ${this.selectedModel.provider}/${this.selectedModel.model} is not in the Pi catalog. No fallback model was selected.`);
@@ -189,7 +203,6 @@ export class Chat {
         if (event.message.errorMessage) this.error = event.message.errorMessage;
       }
     });
-    this.session = session;
     return session;
   }
 
@@ -215,6 +228,8 @@ export class Chat {
     if (this.busy || this.login.active) throw new Error("Stop the current request first");
     this.busy = true;
     try {
+      // Let any in-flight initialization settle first, so two sessions never coexist.
+      if (this.sessionPromise) await this.sessionPromise.catch(() => {});
       if (this.session) {
         await this.session.extensionRunner.emit({ type: "session_shutdown", reason: "new" });
         this.session.dispose(); this.session = undefined;

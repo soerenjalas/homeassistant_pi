@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- Fix chart validation mismatch: the server now enforces the 4000-points-total limit the browser and this doc already promised (per-series caps alone allowed 8×2000 points, which then failed to render).
+- Fix a double-initialization race: concurrent or post-timeout requests now share one in-flight session/Chat initialization instead of building a second session and ModelRuntime over the same directory and auth.json. New Chat waits for any in-flight init before disposing the old session.
+- Render the chat incrementally: new messages append and the streaming draft updates in place instead of rebuilding all messages and charts on every poll — no more chart flicker and far less CPU on mobile. Full rebuilds happen only when the history window slides.
+
 ## 0.1.15
 
 - Add five local codemode tools that never need approval (pure computation; no network, filesystem, or HA state access): `stats` (exact series statistics, optionally time above/below a threshold), `convert` (unit conversion incl. power↔energy over hours), `ha_time` (timezone-safe format/parse/duration), `make_table` and `make_csv` (validated table blocks; csv blocks render a browser-generated download plus a bounded preview). `stats`/`convert`/`ha_time` declare output schemas so scripts receive structured results, and the system prompt now directs the model to use these tools instead of mental arithmetic.

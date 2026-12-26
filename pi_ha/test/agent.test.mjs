@@ -162,6 +162,32 @@ test("SDK codemode reaches HA MCP and web search; writes and fetch need approval
   }
 });
 
+test("concurrent getSession calls share one in-flight initialization", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url }).init();
+    // Without memoization each call would build its own session on the same directory.
+    const [a, b, c] = await Promise.all([chat.getSession(), chat.getSession(), chat.getSession()]);
+    assert.equal(a, b);
+    assert.equal(b, c);
+    assert.equal(a, chat.session);
+    await waitForTools(chat.session, "mcp__homeassistant__", 1);
+    // New Chat still produces a fresh, distinct session after the in-flight init settled.
+    const previous = chat.session;
+    await chat.newConversation();
+    assert.ok(chat.session);
+    assert.notEqual(chat.session, previous);
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("an unreachable websearch server does not block chat", { timeout: 40000 }, async () => {
   const ha = await startFakeMcp([
     { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },

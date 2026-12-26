@@ -1,5 +1,5 @@
 // Shared chart validation/formatting. Used by the make_chart codemode tool; no subprocess or network involved.
-const MAX_SERIES = 8, MAX_POINTS = 2000, MAX_TITLE = 120, MAX_NAME = 80;
+const MAX_SERIES = 8, MAX_POINTS = 2000, MAX_TOTAL_POINTS = 4000, MAX_TITLE = 120, MAX_NAME = 80;
 const KINDS = new Set(["line", "scatter", "bar"]);
 
 function fail(message) { return { error: message }; }
@@ -34,6 +34,7 @@ export function validateChart(args) {
   let allNumeric = true, allTime = true, labels = null;
   const series = [];
   const categoryIndex = new Map();
+  let totalPoints = 0;
   for (const [index, entry] of args.series.entries()) {
     if (!entry || typeof entry !== "object") return fail(`series[${index}] must be an object`);
     const name = cleanString(entry.name ?? `Serie ${index + 1}`, MAX_NAME, `series[${index}].name`);
@@ -41,6 +42,10 @@ export function validateChart(args) {
     if (!Array.isArray(entry.points) || entry.points.length < 1 || entry.points.length > MAX_POINTS) {
       return fail(`series[${index}] must contain 1–${MAX_POINTS} points`);
     }
+    // The client renders at most MAX_TOTAL_POINTS overall (and DOCS promises that), so the
+    // server must reject what the browser would refuse — per-series caps alone allow 8×2000.
+    totalPoints += entry.points.length;
+    if (totalPoints > MAX_TOTAL_POINTS) return fail(`series must contain at most ${MAX_TOTAL_POINTS} points in total`);
     const points = [];
     for (const point of entry.points) {
       if (!Array.isArray(point) || point.length !== 2) return fail(`series[${index}] points must be [x, y] pairs`);

@@ -1,10 +1,11 @@
 import { marked } from "./vendor/marked.js";
 import DOMPurify from "./vendor/purify.js";
 import { createMarkdownRenderer } from "./markdown.js";
+import { createMessageList } from "./message-list.js";
 
 const renderMarkdown = createMarkdownRenderer(marked, DOMPurify);
 const $ = (id) => document.getElementById(id);
-let messagesKey = "", approvalsKey = "", sending = false, modelsLoaded = false, selectingModel = false;
+let approvalsKey = "", sending = false, modelsLoaded = false, selectingModel = false;
 async function api(path, body) {
   const response = await fetch(`api/${path}`, {
     cache: "no-store", signal: AbortSignal.timeout(20000), ...(body === undefined ? {} : {
@@ -49,6 +50,7 @@ function message(role, text) {
   } else content.textContent = text;
   article.append(label, content); return article;
 }
+const messageList = createMessageList($("messages"), message, "Frag mich nach dem Zustand deines Zuhauses, Verläufen oder Gerätesteuerung. Änderungen werden dir vor der Ausführung zur Bestätigung gezeigt.");
 async function update() {
   const state = await api("status");
   const follow = nearBottom();
@@ -80,16 +82,9 @@ async function update() {
   $("stop").hidden = !state.busy && !state.login.active;
   $("error").textContent = state.error || "";
   $("activity").textContent = state.activity ? `Werkzeug: ${state.activity.replace(/^mcp__[a-z0-9_]+__/, "")}` : "";
-  const nextKey = JSON.stringify([state.messages, state.draft]);
+  const listChanged = messageList.sync(state.messages, state.draft);
   const nextApprovals = JSON.stringify(state.approvals);
-  const contentChanged = nextKey !== messagesKey || nextApprovals !== approvalsKey;
-  if (nextKey !== messagesKey) {
-    const nodes = state.messages.map((m) => message(m.role, m.text));
-    if (state.draft) nodes.push(message("assistant", state.draft));
-    if (!nodes.length) nodes.push(message("assistant", "Frag mich nach dem Zustand deines Zuhauses, Verläufen oder Gerätesteuerung. Änderungen werden dir vor der Ausführung zur Bestätigung gezeigt."));
-    for (const chart of $("messages").querySelectorAll(".chart")) chart._plotCleanup?.();
-    $("messages").replaceChildren(...nodes); messagesKey = nextKey;
-  }
+  const contentChanged = listChanged || nextApprovals !== approvalsKey;
   if (nextApprovals !== approvalsKey) {
     $("approvals").replaceChildren();
     for (const pending of state.approvals) {

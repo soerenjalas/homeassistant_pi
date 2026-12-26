@@ -70,12 +70,12 @@ Closing the UI does not stop a task. Use **Stoppen** if you want cancellation. A
 ## Known limitations
 
 - Experimental; first deployment still needs a real-device ingress/login test.
-- The UI polls for incremental text/status, avoiding an extra WebSocket stack. It is not a terminal or a full Pi TUI.
+- The UI polls for incremental text/status, avoiding an extra WebSocket stack. Message rendering is incremental too: new messages append and the streaming draft updates in place, so charts are not destroyed and recreated on every poll; a full rebuild happens only when the 80-message window slides. It is not a terminal or a full Pi TUI.
 - No shell, SSH, direct REST/WebSocket escape hatch, arbitrary file editing, or configuration mounts. Automation/dashboard editing is available only if HA MCP exposes suitable tools; the basic HA MCP tools may not support those operations.
 - The app does not import this repository's existing chat history or automations automatically.
 - Secret URL masking/redaction prevents routine display, not all possible disclosure: do not request Pi's own app options or logs in chat. Treat app options, backups, audit logs, and session files as sensitive.
 - No autonomous schedules, background jobs, voice interface, or multi-agent features.
-- Plotting is local-only: the codemode-exposed `make_chart` tool validates data and returns a `chart` JSON block rendered by vendored uPlot. It supports line, scatter, and bar charts, max 8 series / 4000 points, and never needs approval because it changes no Home Assistant state. Chart data still reaches the selected LLM as part of the prompt.
+- Plotting is local-only: the codemode-exposed `make_chart` tool validates data and returns a `chart` JSON block rendered by vendored uPlot. It supports line, scatter, and bar charts, max 8 series / 4000 points total (2000 per series), and never needs approval because it changes no Home Assistant state. Chart data still reaches the selected LLM as part of the prompt.
 - Local helper tools are codemode-exposed and never need approval: `stats` (exact series statistics, optionally time above/below a threshold), `convert` (unit conversion incl. power↔energy over hours), `ha_time` (timezone-safe format/parse/duration), `make_table` and `make_csv` (validated table blocks; csv blocks render a browser-generated download plus a bounded preview). They are pure computation over data the model already has — no network, filesystem, or HA state access — and fail closed on malformed input. `stats`/`convert`/`ha_time` declare output schemas, so codemode scripts receive structured results to compute with; the system prompt directs the model to use them instead of mental arithmetic.
 - New Chat archives locally; old chats are not deleted.
 - Web search depends on the configured server's availability and rate limits; Exa's anonymous tier is rate-limited, so add an API key to the URL if you search heavily.

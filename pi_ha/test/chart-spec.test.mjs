@@ -15,5 +15,9 @@ test("chart specs validate kinds, limits, and axis types; make_chart needs no ap
   assert.ok(validateChart({ kind: "pie", series: [{ points: [[1, 2]] }] }).error);
   assert.ok(validateChart({ kind: "line", series: [{ points: [[1, "x"]] }] }).error);
   assert.ok(validateChart({ kind: "line", series: [{ points: Array.from({ length: 2001 }, (_, i) => [i, i]) }] }).error);
+  // Per-series caps alone would allow 8×2000; the 4000 total the client and DOCS promise is enforced too.
+  const full = Array.from({ length: 2000 }, (_, i) => [i, i]);
+  assert.ok(validateChart({ kind: "line", series: [{ points: full }, { points: full }, { points: full }] }).error, "6000 total points rejected");
+  assert.ok(!validateChart({ kind: "line", series: [{ points: full }, { points: full }] }).error, "4000 total points allowed");
   assert.equal(toolPolicy("make_chart", { readOnlyHint: true }), "allow");
 });
