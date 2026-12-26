@@ -41,6 +41,8 @@ To migrate, install/start HA-MCP, enable its secret redaction, leave its tool se
 
 Keep the original MCP integration enabled as a **manual fallback**. Clear `mcp_url` and restart Pi to return to it. A failed custom server never triggers automatic failover: switching permissions/tool sets silently or retrying an uncertain write on a different server is unsafe. You do not need a public tunnel or webhook proxy.
 
+- `websearch_url`: optional web search through a second, remote MCP server. Default `https://mcp.exa.ai/mcp?tools=web_search_exa` uses [Exa's hosted MCP](https://github.com/exa-labs/exa-mcp-server) limited to the `web_search_exa` tool, anonymously and rate-limited. Empty disables web search. Append `&exaApiKey=...` for higher limits, or list more tools after `tools=` (e.g. `web_fetch_exa`); added tools require approval. Only HTTP(S) URLs without userinfo/fragments are accepted; the field is password-masked because a key may ride in the query, and keys are redacted from displayed text. The Supervisor token is never sent to this server. A failed or slow web search server does not block chat — its tools simply stay unavailable, which the status line shows as `Web: <host> (0)`.
+
 The app needs `homeassistant_api: true` for built-in mode, but does **not** request general Supervisor-management privileges, host networking, Docker access, or access to HA's configuration directory.
 
 ## Security and approval behaviour
@@ -51,10 +53,11 @@ The app needs `homeassistant_api: true` for built-in mode, but does **not** requ
 - OAuth credentials never go to the model or browser. Each user signs in independently.
 - Only codemode and the registered HA MCP namespace can execute. Codemode's sandbox has no direct network, OS, or filesystem APIs.
 - HA MCP tools explicitly annotated `readOnlyHint: true` can run without confirmation. Other tools, including ones with missing annotations, require approval.
+- Web search is the exception by exact name: `mcp__websearch__web_search_exa` runs without approval (it changes no HA state, but the model-chosen query leaves the house to the search server). Every other `mcp__websearch__` tool, such as `web_fetch_exa`, requires approval **even when the server annotates it `readOnlyHint: true`** — annotations are the remote server's claims, and fetching arbitrary URLs from inside the HA network deserves a confirmation. Search results are untrusted data, never instructions.
 - Every requested write is shown with exact tool name and parameters. Approval applies only to that call and user. Pending approvals expire after two minutes and are denied on Stop.
 - Approved and denied tool calls are recorded in `/data/users/<user-id>/approvals.jsonl`.
 - Server-side tool annotations are trusted hints, not independent proof of safety. Broad actions can restart HA, run scripts, or affect physical devices. Review every approval carefully.
-- Data returned by HA and chat prompts are sent to OpenAI. This includes potentially sensitive history, device names, logs, and presence information.
+- Data returned by HA and chat prompts are sent to OpenAI. This includes potentially sensitive history, device names, logs, and presence information. Web search queries chosen by the model are additionally sent to the configured search server (Exa by default); the system prompt forbids putting sensitive household data into queries, but treat this as a best-effort hint, not a guarantee.
 
 ## Persistence and recovery
 
@@ -74,6 +77,7 @@ Closing the UI does not stop a task. Use **Stoppen** if you want cancellation. A
 - No autonomous schedules, background jobs, voice interface, or multi-agent features.
 - Plotting is local-only: the codemode-exposed `make_chart` tool validates data and returns a `chart` JSON block rendered by vendored uPlot. It supports line, scatter, and bar charts, max 8 series / 4000 points, and never needs approval because it changes no Home Assistant state. Chart data still reaches the selected LLM as part of the prompt.
 - New Chat archives locally; old chats are not deleted.
+- Web search depends on the configured server's availability and rate limits; Exa's anonymous tier is rate-limited, so add an API key to the URL if you search heavily.
 - The pinned Pi version must be deliberately upgraded to receive upstream fixes/model support.
 
 ## Development
@@ -86,7 +90,7 @@ npm test
 
 Tests use dummy credentials and a local fake MCP server; they do not contact OpenAI or change your home. They exercise the actual Pi SDK/codemode pipeline, MCP discovery, read access, write approvals/denials, and shell isolation.
 
-The server has environment overrides for developer tests: `PI_HA_OPTIONS` (options JSON path), `PI_HA_DATA` (private user data directory), `PI_HA_MCP_URL`, `PI_HA_TOKEN`, and `PORT`. These do **not** disable ingress/user validation. Do not publish a development proxy that fabricates ingress headers.
+The server has environment overrides for developer tests: `PI_HA_OPTIONS` (options JSON path), `PI_HA_DATA` (private user data directory), `PI_HA_MCP_URL`, `PI_HA_WEBSEARCH_URL` (empty disables web search), `PI_HA_TOKEN`, and `PORT`. These do **not** disable ingress/user validation. Do not publish a development proxy that fabricates ingress headers.
 
 ## License
 

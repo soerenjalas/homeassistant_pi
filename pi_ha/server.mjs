@@ -3,7 +3,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Chat } from "./agent.mjs";
 import { requireUser } from "./security.mjs";
-import { mcpConfig, redactMcpText } from "./mcp-config.mjs";
+import { mcpConfig, websearchConfig, redactMcpText } from "./mcp-config.mjs";
 
 process.umask(0o077);
 const options = JSON.parse(await readFile(process.env.PI_HA_OPTIONS || "/data/options.json", "utf8"));
@@ -19,6 +19,7 @@ await mkdir(dataDir, { recursive: true, mode: 0o700 });
 const config = {
   model: options.model,
   ...mcpConfig(options),
+  ...websearchConfig(options),
   mistralApiKey: typeof options.mistral_api_key === "string" && options.mistral_api_key ? options.mistral_api_key : null,
 };
 const assets = new Map(await Promise.all([

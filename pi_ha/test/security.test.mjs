@@ -25,6 +25,14 @@ test("only trusted HA MCP reads skip approval; all other tools fail closed", () 
   assert.equal(toolPolicy("mcp__homeassistant__unknown"), "approve");
   for (const tool of ["bash", "read", "write", "edit", "mcp__other__read", "tool_search"]) assert.equal(toolPolicy(tool, { readOnlyHint: true }), "deny");
 });
+test("web search runs by exact name; other websearch tools need approval even when annotated read-only", () => {
+  assert.equal(toolPolicy("mcp__websearch__web_search_exa"), "allow");
+  assert.equal(toolPolicy("mcp__websearch__web_search_exa", { readOnlyHint: false }), "allow");
+  assert.equal(toolPolicy("mcp__websearch__web_fetch_exa", { readOnlyHint: true }), "approve");
+  assert.equal(toolPolicy("mcp__websearch__web_search_advanced_exa", { readOnlyHint: true }), "approve");
+  assert.equal(toolPolicy("mcp__websearch__unknown"), "approve");
+  assert.equal(toolPolicy("mcp__websearch", { readOnlyHint: true }), "deny");
+});
 test("approval is one-shot, bound to its arguments and instance", async () => {
   const a = new Approvals(), b = new Approvals(); const input = { light: "bed" };
   const wait = a.request("1", "turn_on", input); input.light = "other";

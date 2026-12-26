@@ -48,7 +48,7 @@ function message(role, text) {
 async function update() {
   const state = await api("status");
   const follow = nearBottom();
-  $("status").textContent = `${state.model} · ${state.busy ? "Arbeitet …" : state.authenticated ? "Bereit" : "Nicht angemeldet"} · ${state.mcpBackend} · ${state.mcpTools} Werkzeuge`;
+  $("status").textContent = `${state.model} · ${state.busy ? "Arbeitet …" : state.authenticated ? "Bereit" : "Nicht angemeldet"} · ${state.mcpBackend} · ${state.mcpTools} Werkzeuge · ${state.webSearch ? `Web: ${state.webSearch.backend} (${state.webSearch.tools})` : "Web: aus"}`;
   if (!modelsLoaded) {
     const catalog = await api("models");
     $("model").replaceChildren(...catalog.groups.flatMap((group) => {
@@ -75,7 +75,7 @@ async function update() {
   $("new").disabled = state.busy || !state.authenticated || state.login.active;
   $("stop").hidden = !state.busy && !state.login.active;
   $("error").textContent = state.error || "";
-  $("activity").textContent = state.activity ? `Werkzeug: ${state.activity.replace("mcp__homeassistant__", "")}` : "";
+  $("activity").textContent = state.activity ? `Werkzeug: ${state.activity.replace(/^mcp__[a-z0-9_]+__/, "")}` : "";
   const nextKey = JSON.stringify([state.messages, state.draft]);
   const nextApprovals = JSON.stringify(state.approvals);
   const contentChanged = nextKey !== messagesKey || nextApprovals !== approvalsKey;
@@ -91,7 +91,7 @@ async function update() {
     for (const pending of state.approvals) {
       const card = document.createElement("article"); card.className = "approval";
       const title = document.createElement("strong"); title.textContent = "Aktion bestätigen";
-      const name = document.createElement("p"); name.textContent = pending.tool.replace("mcp__homeassistant__", "");
+      const name = document.createElement("p"); name.textContent = pending.tool.replace(/^mcp__[a-z0-9_]+__/, "");
       const args = document.createElement("pre"); args.textContent = JSON.stringify(pending.input, null, 2);
       const yes = document.createElement("button"); yes.textContent = "Einmal erlauben";
       const no = document.createElement("button"); no.textContent = "Ablehnen";

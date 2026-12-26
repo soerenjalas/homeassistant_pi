@@ -11,3 +11,6 @@ configuration:
   mcp_url:
     name: HA-MCP server URL (optional, secret)
     description: Paste the HA-MCP secret connection URL. Leave empty for the built-in HA MCP. Only one server is used; no automatic failover.
+  websearch_url:
+    name: Web search MCP URL (optional, secret)
+    description: Web search via a remote MCP server. Default is Exa's hosted server limited to the search tool (anonymous, rate-limited). Add &exaApiKey=... for higher limits, or more tools after tools= (fetch tools require approval). Leave empty to disable web search. Queries leave the house.

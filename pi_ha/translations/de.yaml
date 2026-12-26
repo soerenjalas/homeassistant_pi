@@ -11,3 +11,6 @@ configuration:
   mcp_url:
     name: HA-MCP-Server-URL (optional, geheim)
     description: Geheime Verbindungs-URL aus HA-MCP einfügen. Leer lassen für das integrierte HA-MCP. Nur ein Server ist aktiv; kein automatischer Wechsel bei Fehlern.
+  websearch_url:
+    name: Websuche-MCP-URL (optional, geheim)
+    description: Websuche über einen entfernten MCP-Server. Standard ist Exas gehosteter Server, beschränkt auf das Suchwerkzeug (anonym, ratenbegrenzt). Für höhere Limits &exaApiKey=... anhängen oder nach tools= weitere Werkzeuge nennen (Fetch-Werkzeuge brauchen Bestätigung). Leer lassen deaktiviert die Websuche. Suchanfragen verlassen das Haus.

@@ -19,6 +19,20 @@ export function mcpConfig(options, env = process.env) {
   };
 }
 
+export const DEFAULT_WEBSEARCH_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa";
+
+export function websearchConfig(options, env = process.env) {
+  const custom = options.websearch_url ?? env.PI_HA_WEBSEARCH_URL ?? DEFAULT_WEBSEARCH_URL;
+  if (typeof custom !== "string") throw new Error("websearch_url must be a URL or empty");
+  if (!custom.trim()) return { websearchUrl: null };
+  let url;
+  try { url = new URL(custom.trim()); } catch { throw new Error("Invalid websearch URL"); }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) {
+    throw new Error("Websearch URL must use HTTP(S), without userinfo or a fragment");
+  }
+  return { websearchUrl: url.href };
+}
+
 export function parseModelRef(value) {
   if (typeof value !== "string") return null;
   const index = value.indexOf("/");
@@ -30,11 +44,23 @@ export function parseModelRef(value) {
 
 export function redactMcpText(text, config) {
   let result = String(text ?? "");
-  const secrets = [config.mcpUrl, config.mcpHeaders?.Authorization, config.mistralApiKey];
+  const secrets = [config.mcpUrl, config.mcpHeaders?.Authorization, config.mistralApiKey, config.websearchUrl];
   if (config.mcpBackend === "HA-MCP") {
     const url = new URL(config.mcpUrl);
     if (url.pathname !== "/") secrets.push(url.pathname);
     if (url.search) secrets.push(url.search);
+  }
+  if (config.websearchUrl) {
+    // A key may ride in the query (e.g. ?exaApiKey=...); redact the query and the key value,
+    // but never plain parameters like tools=web_search_exa, so tool names stay readable.
+    try {
+      const url = new URL(config.websearchUrl);
+      const sensitive = [...url.searchParams].filter(([key, value]) => /key|token|secret|auth/i.test(key) && value.length >= 4);
+      if (sensitive.length) {
+        if (url.search) secrets.push(url.search);
+        for (const [, value] of sensitive) secrets.push(value);
+      }
+    } catch { /* invalid URL: the full string above is still redacted */ }
   }
   for (const secret of secrets) if (secret) result = result.replaceAll(secret, "[MCP credential redacted]");
   return result.replace(/private_[A-Za-z0-9_-]+/g, "[MCP secret redacted]");

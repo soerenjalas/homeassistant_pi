@@ -11,8 +11,15 @@ export function requireUser(request, allowedUserIds) {
   return id;
 }
 
+// Web search auto-runs by exact tool name: queries leave the house, but change no HA state.
+// Every other websearch tool (e.g. web_fetch_exa) requires approval even when the server
+// annotates it read-only: annotations are the remote server's claims, not our policy.
+const WEBSEARCH_AUTO_ALLOWED = new Set(["mcp__websearch__web_search_exa"]);
+
 export function toolPolicy(name, annotations) {
   if (name === "codemode" || name === "make_chart") return "allow";
+  if (WEBSEARCH_AUTO_ALLOWED.has(name)) return "allow";
+  if (name.startsWith("mcp__websearch__")) return "approve";
   if (!name.startsWith("mcp__homeassistant__")) return "deny";
   return annotations?.readOnlyHint === true ? "allow" : "approve";
 }

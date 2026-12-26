@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Chat } from "../agent.mjs";
 
-test("SDK codemode reaches HA MCP; writes require approval and shell is blocked", { timeout: 40000 }, async () => {
+async function startFakeMcp(tools) {
   const calls = [];
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") { res.writeHead(405).end(); return; }
@@ -14,55 +14,107 @@ test("SDK codemode reaches HA MCP; writes require approval and shell is blocked"
     const rpc = JSON.parse(raw);
     if (!rpc.id) { res.writeHead(202).end(); return; }
     let result;
-    if (rpc.method === "initialize") result = { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "mock-ha", version: "1" } };
-    else if (rpc.method === "tools/list") result = { tools: [
-      { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-      { name: "set_light", description: "Change light", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: false } },
-    ] };
+    if (rpc.method === "initialize") result = { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "mock", version: "1" } };
+    else if (rpc.method === "tools/list") result = { tools };
     else if (rpc.method === "tools/call") { calls.push(rpc.params.name); result = { content: [{ type: "text", text: "ok" }] }; }
     else if (rpc.method === "ping") result = {};
     else { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, error: { code: -32601, message: "Unsupported" } })); return; }
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dir = await mkdtemp(join(tmpdir(), "pi-ha-test-")); let chat;
+  return { server, calls, url: `http://127.0.0.1:${server.address().port}/mcp` };
+}
+
+async function stopFakeMcp(fake) {
+  fake.server.closeAllConnections();
+  await new Promise((resolve) => fake.server.close(resolve));
+}
+
+async function makeAuthDir() {
+  const dir = await mkdtemp(join(tmpdir(), "pi-ha-test-"));
+  // Dummy credentials enable SDK initialization only; tests never call OpenAI.
+  await writeFile(join(dir, "auth.json"), JSON.stringify({ "openai-codex": {
+    type: "oauth", access: "test", refresh: "test", expires: Date.now() + 86400000, accountId: "test",
+  } }));
+  return dir;
+}
+
+function makeExecutor(session) {
+  const codemode = session.agent.state.tools.find((tool) => tool.name === "codemode");
+  return (code) => {
+    session.sessionManager.appendMessage({
+      role: "assistant", content: [{ type: "toolCall", id: "test", name: "codemode", arguments: { code } }],
+      api: session.model.api, provider: "openai-codex", model: session.model.id,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: "toolUse", timestamp: Date.now(),
+    });
+    session.refreshContext();
+    return codemode.execute("test", { code }, AbortSignal.timeout(15000));
+  };
+}
+
+async function waitForTools(session, prefix, count) {
+  for (let i = 0; i < 200 && session.getAllTools().filter((tool) => tool.name.startsWith(prefix)).length < count; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(session.getAllTools().filter((tool) => tool.name.startsWith(prefix)).length, count);
+}
+
+async function waitForApproval(chat) {
+  for (let i = 0; i < 100 && !chat.approvals.list().length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(chat.approvals.list().length, 1);
+  return chat.approvals.list()[0];
+}
+
+test("SDK codemode reaches HA MCP and web search; writes and fetch need approval, shell is blocked", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+    { name: "set_light", description: "Change light", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: false } },
+  ]);
+  const web = await startFakeMcp([
+    { name: "web_search_exa", description: "Search the web", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
+    { name: "web_fetch_exa", description: "Fetch pages", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
   try {
-    // Dummy credentials enable SDK initialization only; this test never calls OpenAI.
-    await writeFile(join(dir, "auth.json"), JSON.stringify({ "openai-codex": {
-      type: "oauth", access: "test", refresh: "test", expires: Date.now() + 86400000, accountId: "test",
-    } }));
-    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: `http://127.0.0.1:${server.address().port}/mcp`, haToken: "test" }).init();
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url, haToken: "test", websearchUrl: web.url }).init();
     const session = await chat.getSession();
     assert.equal(session.model.id, "gpt-6.1-sol");
     assert.deepEqual(session.getActiveToolNames(), ["codemode"]);
-    for (let i = 0; i < 200 && !session.getAllTools().some((tool) => tool.name.startsWith("mcp__")); i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(session.getAllTools().filter((tool) => tool.name.startsWith("mcp__")).length, 2);
-    const codemode = session.agent.state.tools.find((tool) => tool.name === "codemode");
-    const execute = (code) => {
-      session.sessionManager.appendMessage({
-        role: "assistant", content: [{ type: "toolCall", id: "test", name: "codemode", arguments: { code } }],
-        api: session.model.api, provider: "openai-codex", model: session.model.id,
-        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-        stopReason: "toolUse", timestamp: Date.now(),
-      });
-      session.refreshContext();
-      return codemode.execute("test", { code }, AbortSignal.timeout(15000));
-    };
+    await waitForTools(session, "mcp__homeassistant__", 2);
+    await waitForTools(session, "mcp__websearch__", 2);
+    const status = await chat.status();
+    assert.equal(status.mcpTools, 2);
+    assert.equal(status.webSearch.tools, 2);
+    assert.equal(status.webSearch.backend, "127.0.0.1");
+    const execute = makeExecutor(session);
     const read = await execute('text(await tools.mcp__homeassistant__get_status({}));');
     assert.match(JSON.stringify(read.content), /Script completed/);
-    assert.deepEqual(calls, ["get_status"]);
+    assert.deepEqual(ha.calls, ["get_status"]);
     const write = execute('text(await tools.mcp__homeassistant__set_light({}));');
-    for (let i = 0; i < 100 && !chat.approvals.list().length; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(chat.approvals.list().length, 1);
-    assert.deepEqual(calls, ["get_status"], "write must not execute while waiting");
-    chat.approvals.answer(chat.approvals.list()[0].id, true);
+    const writeApproval = await waitForApproval(chat);
+    assert.equal(writeApproval.tool, "mcp__homeassistant__set_light");
+    assert.deepEqual(ha.calls, ["get_status"], "write must not execute while waiting");
+    chat.approvals.answer(writeApproval.id, true);
     await write;
-    assert.deepEqual(calls, ["get_status", "set_light"]);
+    assert.deepEqual(ha.calls, ["get_status", "set_light"]);
     const denied = execute('text(await tools.mcp__homeassistant__set_light({}));');
-    for (let i = 0; i < 100 && !chat.approvals.list().length; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(chat.approvals.list().length, 1);
+    const denyApproval = await waitForApproval(chat);
     chat.approvals.cancel(); await denied;
-    assert.deepEqual(calls, ["get_status", "set_light"]);
+    assert.deepEqual(ha.calls, ["get_status", "set_light"]);
+    // Web search runs without approval by exact tool name.
+    const search = await execute('text(await tools.mcp__websearch__web_search_exa({}));');
+    assert.match(JSON.stringify(search.content), /Script completed/);
+    assert.deepEqual(web.calls, ["web_search_exa"]);
+    assert.equal(chat.approvals.list().length, 0);
+    // Fetch requires approval even though the server annotates it read-only.
+    const fetch = execute('text(await tools.mcp__websearch__web_fetch_exa({}));');
+    const fetchApproval = await waitForApproval(chat);
+    assert.equal(fetchApproval.tool, "mcp__websearch__web_fetch_exa");
+    assert.deepEqual(web.calls, ["web_search_exa"], "fetch must not execute while waiting");
+    chat.approvals.answer(fetchApproval.id, true);
+    await fetch;
+    assert.deepEqual(web.calls, ["web_search_exa", "web_fetch_exa"]);
     const shell = await execute('text(await tools.bash({command: "echo unsafe"}));');
     assert.doesNotMatch(JSON.stringify(shell.content), /"output":"unsafe/);
     assert.match(JSON.stringify(shell.content), /not permitted|not a function|Unknown|not callable|not available|does not exist/i);
@@ -89,7 +141,33 @@ test("SDK codemode reaches HA MCP; writes require approval and shell is blocked"
   } finally {
     if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     chat?.session?.dispose();
-    server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));
+    await stopFakeMcp(ha); await stopFakeMcp(web);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unreachable websearch server does not block chat", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    // Port 1 refuses connections immediately; the websearch server can never connect.
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url, websearchUrl: "http://127.0.0.1:1/mcp" }).init();
+    const session = await chat.getSession();
+    await waitForTools(session, "mcp__homeassistant__", 1);
+    assert.equal(session.getAllTools().filter((tool) => tool.name.startsWith("mcp__websearch__")).length, 0);
+    const execute = makeExecutor(session);
+    const read = await execute('text(await tools.mcp__homeassistant__get_status({}));');
+    assert.match(JSON.stringify(read.content), /Script completed/);
+    assert.deepEqual(ha.calls, ["get_status"]);
+    const status = await chat.status();
+    assert.equal(status.mcpTools, 1);
+    assert.equal(status.webSearch.tools, 0);
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
     await rm(dir, { recursive: true, force: true });
   }
 });

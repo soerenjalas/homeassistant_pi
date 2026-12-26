@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- Add optional web search through a second remote MCP server (`websearch_url`). Default is Exa's hosted server limited to `web_search_exa` (anonymous, rate-limited; append `&exaApiKey=...` for higher limits or more tools after `tools=`); empty disables. Search runs without approval by exact tool name; every other websearch tool such as `web_fetch_exa` requires approval even when annotated read-only. Queries leave the house; a key in the URL is password-masked and redacted. A failed web search server does not block chat. The status line shows the web backend and tool count.
+
 ## 0.1.13
 
 - Upgrade Pi from 1.10.0 to 1.12.0. Upstream fixes include an OAuth sign-in being lost when exiting during a token refresh, auth checks (model list, status) no longer refreshing expired OAuth tokens, and a `semver` ReDoS (GHSA-rfgr-cjwv-66j6). The OpenAI subscription model catalog is unchanged; existing model choices keep working.
