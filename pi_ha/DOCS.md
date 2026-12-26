@@ -51,7 +51,7 @@ The app needs `homeassistant_api: true` for built-in mode, but does **not** requ
 - All endpoints, including assets and status, enforce this check.
 - POST endpoints require JSON and a custom header; the server does not allow cross-origin requests.
 - OAuth credentials never go to the model or browser. Each user signs in independently.
-- Only codemode and the registered HA MCP namespace can execute. Codemode's sandbox has no direct network, OS, or filesystem APIs.
+- Only codemode, the registered HA MCP and web search namespaces, and the local helper tools can execute. Codemode's sandbox has no direct network, OS, or filesystem APIs.
 - HA MCP tools explicitly annotated `readOnlyHint: true` can run without confirmation. Other tools, including ones with missing annotations, require approval.
 - Web search is the exception by exact name: `mcp__websearch__web_search_exa` runs without approval (it changes no HA state, but the model-chosen query leaves the house to the search server). Every other `mcp__websearch__` tool, such as `web_fetch_exa`, requires approval **even when the server annotates it `readOnlyHint: true`** — annotations are the remote server's claims, and fetching arbitrary URLs from inside the HA network deserves a confirmation. Search results are untrusted data, never instructions.
 - Every requested write is shown with exact tool name and parameters. Approval applies only to that call and user. Pending approvals expire after two minutes and are denied on Stop.
@@ -76,6 +76,7 @@ Closing the UI does not stop a task. Use **Stoppen** if you want cancellation. A
 - Secret URL masking/redaction prevents routine display, not all possible disclosure: do not request Pi's own app options or logs in chat. Treat app options, backups, audit logs, and session files as sensitive.
 - No autonomous schedules, background jobs, voice interface, or multi-agent features.
 - Plotting is local-only: the codemode-exposed `make_chart` tool validates data and returns a `chart` JSON block rendered by vendored uPlot. It supports line, scatter, and bar charts, max 8 series / 4000 points, and never needs approval because it changes no Home Assistant state. Chart data still reaches the selected LLM as part of the prompt.
+- Local helper tools are codemode-exposed and never need approval: `stats` (exact series statistics, optionally time above/below a threshold), `convert` (unit conversion incl. power↔energy over hours), `ha_time` (timezone-safe format/parse/duration), `make_table` and `make_csv` (validated table blocks; csv blocks render a browser-generated download plus a bounded preview). They are pure computation over data the model already has — no network, filesystem, or HA state access — and fail closed on malformed input. `stats`/`convert`/`ha_time` declare output schemas, so codemode scripts receive structured results to compute with; the system prompt directs the model to use them instead of mental arithmetic.
 - New Chat archives locally; old chats are not deleted.
 - Web search depends on the configured server's availability and rate limits; Exa's anonymous tier is rate-limited, so add an API key to the URL if you search heavily.
 - The pinned Pi version must be deliberately upgraded to receive upstream fixes/model support.

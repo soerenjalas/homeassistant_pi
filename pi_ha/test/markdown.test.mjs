@@ -21,5 +21,11 @@ test("Markdown renders formatting, tables, and code without executable HTML or r
   const chart = render('```chart\n{"version":1}\n```\n\n<p class="new-chat">Text</p>');
   assert.equal(chart.querySelector("pre > code.language-chart").textContent.trim(), '{"version":1}');
   assert.equal(chart.querySelector(".new-chat"), null);
+  const blocks = render('```table\n{"version":1,"columns":["a"],"rows":[[1]]}\n```\n\n```csv\n{"version":1,"filename":"x.csv","columns":["a"],"rows":[[1]]}\n```\n\n```yaml\nlight: on\n```');
+  const codes = [...blocks.querySelectorAll("pre > code")];
+  assert.equal(codes.length, 3);
+  assert.ok(codes[0].classList.contains("language-table"), "table block class survives sanitizing");
+  assert.ok(codes[1].classList.contains("language-csv"), "csv block class survives sanitizing");
+  assert.equal(codes[2].hasAttribute("class"), false, "other language classes are stripped");
   dom.window.close();
 });

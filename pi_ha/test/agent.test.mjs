@@ -118,6 +118,22 @@ test("SDK codemode reaches HA MCP and web search; writes and fetch need approval
     const shell = await execute('text(await tools.bash({command: "echo unsafe"}));');
     assert.doesNotMatch(JSON.stringify(shell.content), /"output":"unsafe/);
     assert.match(JSON.stringify(shell.content), /not permitted|not a function|Unknown|not callable|not available|does not exist/i);
+    // Local tools: scripts receive structuredContent (outputSchema), need no approval, and errors reject.
+    assert.equal(chat.approvals.list().length, 0);
+    const stats = await execute('const s = await tools.stats({series:[{name:"t",points:[[1000,10],[2000,20],[3000,30]]}]}); text(`mean=${s.series[0].mean} max=${s.series[0].max}`);');
+    assert.match(JSON.stringify(stats.content), /mean=20 max=30/);
+    const converted = await execute('const c = await tools.convert({conversions:[{value:20,from:"c",to:"f"},{value:2000,from:"w",to:"kwh",hours:3.5}]}); text(c.results.map((r) => r.result).join(","));');
+    assert.match(JSON.stringify(converted.content), /68,7/);
+    const timed = await execute('const t = await tools.ha_time({action:"duration",ms:90061000}); text(t.text);');
+    assert.match(JSON.stringify(timed.content), /1d 1h 1m 1s/);
+    const table = await execute('text(await tools.make_table({columns:["Raum","An"],rows:[["Bad","an"]]}));');
+    assert.match(JSON.stringify(table.content), /```table/);
+    const csv = await execute('text(await tools.make_csv({columns:["a"],rows:[[1]],filename:"export"}));');
+    assert.match(JSON.stringify(csv.content), /```csv/);
+    assert.match(JSON.stringify(csv.content), /export\.csv/);
+    const caught = await execute('try { await tools.stats({series:[]}); text("no error"); } catch (e) { text("caught: " + e.message); }');
+    assert.match(JSON.stringify(caught.content), /caught: /);
+    assert.equal(chat.approvals.list().length, 0, "local tools never request approval");
     const openai = chat.listModels().find((group) => group.provider === "openai-codex");
     const nextModel = openai.models.find((model) => model.id === "gpt-6.3-astra");
     assert.ok(nextModel);

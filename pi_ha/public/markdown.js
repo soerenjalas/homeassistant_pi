@@ -7,8 +7,9 @@ export function createMarkdownRenderer(marked, purifier) {
       ALLOW_DATA_ATTR: false,
     });
     for (const node of fragment.querySelectorAll("[class]")) {
-      if (node.matches("pre > code.language-chart")) node.className = "language-chart";
-      else node.removeAttribute("class");
+      // Keep the fenced-block language classes the UI renders (chart/table/csv); strip everything else.
+      if (node.matches("pre > code.language-chart, pre > code.language-table, pre > code.language-csv")) continue;
+      node.removeAttribute("class");
     }
     for (const link of fragment.querySelectorAll("a")) {
       const href = link.getAttribute("href");

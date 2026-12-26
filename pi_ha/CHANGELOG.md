@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- Add five local codemode tools that never need approval (pure computation; no network, filesystem, or HA state access): `stats` (exact series statistics, optionally time above/below a threshold), `convert` (unit conversion incl. power↔energy over hours), `ha_time` (timezone-safe format/parse/duration), `make_table` and `make_csv` (validated table blocks; csv blocks render a browser-generated download plus a bounded preview). `stats`/`convert`/`ha_time` declare output schemas so scripts receive structured results, and the system prompt now directs the model to use these tools instead of mental arithmetic.
+
 ## 0.1.14
 
 - Add optional web search through a second remote MCP server (`websearch_url`). Default is Exa's hosted server limited to `web_search_exa` (anonymous, rate-limited; append `&exaApiKey=...` for higher limits or more tools after `tools=`); empty disables. Search runs without approval by exact tool name; every other websearch tool such as `web_fetch_exa` requires approval even when annotated read-only. Queries leave the house; a key in the URL is password-masked and redacted. A failed web search server does not block chat. The status line shows the web backend and tool count.

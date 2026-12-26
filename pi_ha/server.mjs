@@ -27,6 +27,7 @@ const assets = new Map(await Promise.all([
   ["/app.js", "app.js", "text/javascript; charset=utf-8"],
   ["/markdown.js", "markdown.js", "text/javascript; charset=utf-8"],
   ["/charts.js", "charts.js", "text/javascript; charset=utf-8"],
+  ["/tables.js", "tables.js", "text/javascript; charset=utf-8"],
   ["/style.css", "style.css", "text/css; charset=utf-8"],
 ].map(async ([route, file, type]) => [route, { type, data: await readFile(new URL(`public/${file}`, import.meta.url)) }])));
 const vendorTypes = new Map([["/vendor/uplot.css", "text/css; charset=utf-8"]]);

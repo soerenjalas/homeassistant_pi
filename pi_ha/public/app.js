@@ -32,15 +32,19 @@ function message(role, text) {
   if (role === "assistant") {
     content.className = "markdown";
     content.append(renderMarkdown(text));
-    for (const code of [...content.querySelectorAll("pre > code.language-chart")]) {
+    for (const code of [...content.querySelectorAll("pre > code.language-chart, pre > code.language-table, pre > code.language-csv")]) {
       const host = document.createElement("div");
       code.parentElement.replaceWith(host);
-      void import("./charts.js").then(({ renderChart }) => {
+      const lang = code.className.replace("language-", "");
+      const load = lang === "chart"
+        ? import("./charts.js").then((m) => m.renderChart)
+        : import("./tables.js").then((m) => (lang === "csv" ? m.renderCsv : m.renderTable));
+      void load.then((render) => {
         if (!host.isConnected) return;
         const follow = nearBottom();
-        renderChart(host, code.textContent);
+        render(host, code.textContent);
         if (follow) scrollToBottom();
-      }).catch(() => { host.textContent = "Diagramm konnte nicht geladen werden."; });
+      }).catch(() => { host.textContent = lang === "chart" ? "Diagramm konnte nicht geladen werden." : "Tabelle konnte nicht geladen werden."; });
     }
   } else content.textContent = text;
   article.append(label, content); return article;
