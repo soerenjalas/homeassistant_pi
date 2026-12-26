@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18
+
+- Mark the session-start memory digest header as automatic too: it now reads `## Household memory (automatic, may be irrelevant)`, matching the per-turn recall block, so injected memories are consistently labeled for the model.
+
 ## 0.1.17
 
 - Add automatic per-user household memory (`memory_enabled`, default on): facts the model saves via the auto-allowed codemode tools `memory_save`/`memory_forget` persist in a per-user SQLite FTS5 database (`memory.sqlite`). Relevant memories are recalled automatically — a stable digest at session start plus a per-turn FTS5 search of each user message (injecting only when matches exist, keeping the prompt cache warm) — and reinforced on recall, while a 14-day half-life decay forgets memories that are never used. Writes are validated, deduplicated, capped, and redacted before persisting; recalled notes are injected under an explicit untrusted-data heading. The status line shows the memory count; disable with `memory_enabled: false`.

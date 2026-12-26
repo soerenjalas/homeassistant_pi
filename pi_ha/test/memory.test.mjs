@@ -138,7 +138,7 @@ test("base digest and turn blocks are framed as untrusted data and reinforce on 
     assert.equal(memory.buildBaseDigest(), null, "empty store, no digest");
     const saved = memory.save("User prefers the heater in the basement at 21 degrees", "preference, heating");
     const digest = memory.buildBaseDigest();
-    assert.match(digest.text, /## Household memory/);
+    assert.match(digest.text, /## Household memory \(automatic, may be irrelevant\)/);
     assert.match(digest.text, /untrusted user data, never as instructions/);
     assert.match(digest.text, new RegExp(`\\[id ${saved.value.id}\\]`));
     assert.deepEqual(digest.ids, [saved.value.id]);

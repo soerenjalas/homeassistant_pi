@@ -165,12 +165,12 @@ export class Memory {
     return { error: "provide an integer id or a non-empty match string" };
   }
 
-  formatRows(rows, header) {
+  formatRows(rows, header, maxChars) {
     let block = `\n\n## ${header}\n${MEMORY_HEADER}\n`;
     let ids = [];
     for (const row of rows) {
       const line = `- [id ${row.id}] ${row.fact}${row.tags ? ` (#${row.tags.trim().replace(/\s+,?\s*/g, " #")})` : ""}\n`;
-      if (block.length + line.length > (header === "Household memory" ? BASE_CHARS : TURN_CHARS)) break;
+      if (block.length + line.length > maxChars) break;
       block += line;
       ids.push(row.id);
     }
@@ -179,7 +179,7 @@ export class Memory {
 
   // Stable per-session digest of the strongest memories.
   buildBaseDigest() {
-    return this.formatRows(this.topByStrength(BASE_LIMIT), "Household memory");
+    return this.formatRows(this.topByStrength(BASE_LIMIT), "Household memory (automatic, may be irrelevant)", BASE_CHARS);
   }
 
   // Per-turn recall: FTS5 search against the user message, excluding ids already in the base
@@ -187,7 +187,7 @@ export class Memory {
   buildTurnBlock(prompt, excludeIds = new Set()) {
     const rows = this.search(prompt, TURN_LIMIT + excludeIds.size).filter((row) => !excludeIds.has(row.id)).slice(0, TURN_LIMIT);
     if (!rows.length) return null;
-    const block = this.formatRows(rows, "Recalled memories (automatic, may be irrelevant)");
+    const block = this.formatRows(rows, "Recalled memories (automatic, may be irrelevant)", TURN_CHARS);
     if (!block) return null;
     this.reinforce(block.ids);
     return block.text;
