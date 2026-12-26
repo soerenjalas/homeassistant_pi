@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13
+
+- Upgrade Pi from 1.10.0 to 1.12.0. Upstream fixes include an OAuth sign-in being lost when exiting during a token refresh, auth checks (model list, status) no longer refreshing expired OAuth tokens, and a `semver` ReDoS (GHSA-rfgr-cjwv-66j6). The OpenAI subscription model catalog is unchanged; existing model choices keep working.
+
 ## 0.1.12
 
 - Upgrade Pi from 1.5.0 to 1.10.0. The model picker now includes GPT-6.3 Astra and GPT-6.2 Sol; existing model choices are unchanged.
