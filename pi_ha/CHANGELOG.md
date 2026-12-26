@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20
+
+- Fix pasting iPhone screenshots from the clipboard: image loading now falls back from blob URLs to a FileReader data URL (iOS Safari frequently fails to decode clipboard files via blob URLs), accepts any `image/*` type including HEIC (Safari decodes it and the canvas converts to JPEG for transport), reads clipboard items as well as files, and includes type/size in error messages for easier diagnosis.
+
 ## 0.1.19
 
 - Send pictures to the agent: 📎 attach button (camera/gallery on mobile) and clipboard paste in the composer, up to 4 images per message, with or without text. Images are downscaled client-side to max 1568px JPEG, validated server-side (mime allowlist, magic-byte sniffing, base64 and decoded-size caps), and passed to `session.prompt` — the SDK re-fits them to the model's limits. Images go to the selected LLM provider and persist in session files, but are never re-sent to the browser on polls; history shows a `[Bild]` marker.

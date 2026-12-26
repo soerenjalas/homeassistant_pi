@@ -59,7 +59,22 @@ function loadImage(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Bild konnte nicht geladen werden")); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      // iOS Safari frequently fails to decode clipboard files via blob URLs; reading the
+      // bytes into a data URL works reliably there. HEIC photos also decode this way in Safari.
+      const reader = new FileReader();
+      reader.onload = () => {
+        const fallback = new Image();
+        fallback.onload = () => resolve(fallback);
+        fallback.onerror = () => reject(new Error(
+          `Bild konnte nicht geladen werden (${file.type || "unbekannter Typ"}, ${Math.max(1, Math.round(file.size / 1024))} KB)`,
+        ));
+        fallback.src = String(reader.result);
+      };
+      reader.onerror = () => reject(new Error("Bild konnte nicht gelesen werden"));
+      reader.readAsDataURL(file);
+    };
     img.src = url;
   });
 }
@@ -118,22 +133,33 @@ async function addFiles(files) {
   const room = MAX_ATTACHMENTS - attachments.length;
   if (room <= 0) { $("error").textContent = `Maximal ${MAX_ATTACHMENTS} Bilder pro Nachricht`; return; }
   for (const file of files.slice(0, room)) {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      $("error").textContent = `${file.name}: nur JPEG, PNG oder WebP werden akzeptiert`;
+    // Accept any image type (incl. HEIC from iPhones and untyped clipboard files): the browser
+    // decodes what it can and the canvas always converts to JPEG for transport.
+    if (file.type && !file.type.startsWith("image/")) {
+      $("error").textContent = `${file.name || "Datei"}: keine Bilddatei (${file.type})`;
       continue;
     }
     try {
       attachments.push(await downscaleImage(file));
       $("error").textContent = "";
-    } catch (error) { $("error").textContent = `${file.name}: ${error.message}`; }
+    } catch (error) { $("error").textContent = `${file.name || "Bild"}: ${error.message}`; }
   }
   renderAttachments();
 }
 $("attach").onclick = () => $("file-input").click();
 $("file-input").onchange = (event) => { void addFiles([...event.target.files]); event.target.value = ""; };
 document.addEventListener("paste", (event) => {
-  const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-  if (files.length) { event.preventDefault(); void addFiles(files); }
+  const data = event.clipboardData;
+  if (!data) return;
+  const files = [...(data.files ?? [])];
+  for (const item of data.items ?? []) {
+    if (item.kind === "file") {
+      const file = item.getAsFile();
+      if (file && !files.includes(file)) files.push(file);
+    }
+  }
+  const images = files.filter((f) => !f.type || f.type.startsWith("image/"));
+  if (images.length) { event.preventDefault(); void addFiles(images); }
 });
 async function update() {
   const state = await api("status");
