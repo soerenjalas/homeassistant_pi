@@ -54,7 +54,7 @@ const messageList = createMessageList($("messages"), message, "Frag mich nach de
 async function update() {
   const state = await api("status");
   const follow = nearBottom();
-  $("status").textContent = `${state.model} · ${state.busy ? "Arbeitet …" : state.authenticated ? "Bereit" : "Nicht angemeldet"} · ${state.mcpBackend} · ${state.mcpTools} Werkzeuge · ${state.webSearch ? `Web: ${state.webSearch.backend} (${state.webSearch.tools})` : "Web: aus"}`;
+  $("status").textContent = `${state.model} · ${state.busy ? "Arbeitet …" : state.authenticated ? "Bereit" : "Nicht angemeldet"} · ${state.mcpBackend} · ${state.mcpTools} Werkzeuge · ${state.webSearch ? `Web: ${state.webSearch.backend} (${state.webSearch.tools})` : "Web: aus"} · ${state.memoryCount === null || state.memoryCount === undefined ? "Notizen: aus" : `Notizen: ${state.memoryCount}`}`;
   if (!modelsLoaded) {
     const catalog = await api("models");
     $("model").replaceChildren(...catalog.groups.flatMap((group) => {

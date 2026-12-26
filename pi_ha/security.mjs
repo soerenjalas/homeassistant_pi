@@ -11,9 +11,10 @@ export function requireUser(request, allowedUserIds) {
   return id;
 }
 
-// Local, side-effect-free tools (codemode itself, charts, exact computation, table/csv blocks)
-// run without approval; they change no HA state and touch no network or filesystem.
-const LOCAL_TOOLS = new Set(["codemode", "make_chart", "stats", "convert", "ha_time", "make_table", "make_csv"]);
+// Local tools run without approval: they change no HA state and touch no network. Computation and
+// rendering tools are side-effect-free; memory tools persist only to the user's own SQLite database
+// (auto-allowed by design, with redaction, caps, and untrusted-data framing on recall — see DOCS).
+const LOCAL_TOOLS = new Set(["codemode", "make_chart", "stats", "convert", "ha_time", "make_table", "make_csv", "memory_save", "memory_forget"]);
 
 // Web search auto-runs by exact tool name: queries leave the house, but change no HA state.
 // Every other websearch tool (e.g. web_fetch_exa) requires approval even when the server

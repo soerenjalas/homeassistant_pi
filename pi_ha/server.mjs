@@ -20,6 +20,7 @@ const config = {
   model: options.model,
   ...mcpConfig(options),
   ...websearchConfig(options),
+  memoryEnabled: options.memory_enabled !== false,
   mistralApiKey: typeof options.mistral_api_key === "string" && options.mistral_api_key ? options.mistral_api_key : null,
 };
 const assets = new Map(await Promise.all([

@@ -1,5 +1,5 @@
 name: Pi Home Assistant
-version: "0.1.16"
+version: "0.1.17"
 slug: pi_ha
 description: Private mobile chat with Pi, OpenAI subscription login, and Home Assistant MCP
 arch:
@@ -20,6 +20,7 @@ options:
   mcp_url: ""
   mistral_api_key: ""
   websearch_url: "https://mcp.exa.ai/mcp?tools=web_search_exa"
+  memory_enabled: true
 schema:
   allowed_user_ids:
     - str
@@ -27,4 +28,5 @@ schema:
   mcp_url: password
   mistral_api_key: password
   websearch_url: password
+  memory_enabled: bool
 stage: experimental

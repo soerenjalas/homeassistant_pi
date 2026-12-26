@@ -14,3 +14,6 @@ configuration:
   websearch_url:
     name: Websuche-MCP-URL (optional, geheim)
     description: Websuche über einen entfernten MCP-Server. Standard ist Exas gehosteter Server, beschränkt auf das Suchwerkzeug (anonym, ratenbegrenzt). Für höhere Limits &exaApiKey=... anhängen oder nach tools= weitere Werkzeuge nennen (Fetch-Werkzeuge brauchen Bestätigung). Leer lassen deaktiviert die Websuche. Suchanfragen verlassen das Haus.
+  memory_enabled:
+    name: Automatisches Gedächtnis
+    description: Der Agent merkt sich dauerhafte Fakten übers Zuhause chatübergreifend in einer benutzereigenen SQLite-Datenbank, ruft relevante Notizen automatisch ab und vergisst ungenutzte. Speicherungen laufen automatisch (validiert, redacted, begrenzt). Deaktivieren schaltet das Gedächtnis aus.

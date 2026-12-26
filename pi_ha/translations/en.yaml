@@ -14,3 +14,6 @@ configuration:
   websearch_url:
     name: Web search MCP URL (optional, secret)
     description: Web search via a remote MCP server. Default is Exa's hosted server limited to the search tool (anonymous, rate-limited). Add &exaApiKey=... for higher limits, or more tools after tools= (fetch tools require approval). Leave empty to disable web search. Queries leave the house.
+  memory_enabled:
+    name: Automatic memory
+    description: The agent remembers durable household facts across chats in a per-user SQLite database, recalls relevant notes automatically, and forgets unused ones. Writes are automatic (validated, redacted, capped). Disable to turn memory off.

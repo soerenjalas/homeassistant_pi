@@ -87,6 +87,7 @@ test("SDK codemode reaches HA MCP and web search; writes and fetch need approval
     assert.equal(status.mcpTools, 2);
     assert.equal(status.webSearch.tools, 2);
     assert.equal(status.webSearch.backend, "127.0.0.1");
+    assert.equal(status.memoryCount, 0, "memory store starts empty");
     const execute = makeExecutor(session);
     const read = await execute('text(await tools.mcp__homeassistant__get_status({}));');
     assert.match(JSON.stringify(read.content), /Script completed/);
@@ -134,6 +135,19 @@ test("SDK codemode reaches HA MCP and web search; writes and fetch need approval
     const caught = await execute('try { await tools.stats({series:[]}); text("no error"); } catch (e) { text("caught: " + e.message); }');
     assert.match(JSON.stringify(caught.content), /caught: /);
     assert.equal(chat.approvals.list().length, 0, "local tools never request approval");
+    // Automatic memory: auto-allowed tools with structured results, per-user SQLite store.
+    const saved = await execute('const r = await tools.memory_save({fact:"User prefers 21 degrees in the basement", tags:"preference, heating"}); text(`id=${r.id} deduped=${r.deduped}`);');
+    assert.match(JSON.stringify(saved.content), /id=\d+ deduped=false/);
+    const dup = await execute('const r = await tools.memory_save({fact:"User prefers 21 degrees in the basement", tags:"preference, heating"}); text(`deduped=${r.deduped}`);');
+    assert.match(JSON.stringify(dup.content), /deduped=true/, "identical fact reinforces instead of duplicating");
+    assert.equal((await chat.status()).memoryCount, 1);
+    const recalled = chat.memory.buildTurnBlock("what temperature does the user like in the basement?", new Set());
+    assert.match(recalled, /Recalled memories/);
+    assert.match(recalled, /21 degrees in the basement/);
+    const forgotten = await execute('const r = await tools.memory_forget({match:"basement"}); text(`n=${r.forgotten}`);');
+    assert.match(JSON.stringify(forgotten.content), /n=1/);
+    assert.equal((await chat.status()).memoryCount, 0);
+    assert.equal(chat.approvals.list().length, 0, "memory tools never request approval");
     const openai = chat.listModels().find((group) => group.provider === "openai-codex");
     const nextModel = openai.models.find((model) => model.id === "gpt-6.3-astra");
     assert.ok(nextModel);
@@ -180,6 +194,28 @@ test("concurrent getSession calls share one in-flight initialization", { timeout
     await chat.newConversation();
     assert.ok(chat.session);
     assert.notEqual(chat.session, previous);
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("memory_enabled: false disables the memory store and its tools", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url, memoryEnabled: false }).init();
+    assert.equal(chat.memory, null);
+    const session = await chat.getSession();
+    await waitForTools(session, "mcp__homeassistant__", 1);
+    assert.equal((await chat.status()).memoryCount, null);
+    const execute = makeExecutor(session);
+    const result = await execute('try { await tools.memory_save({fact:"hello world test"}); text("unexpected"); } catch (e) { text("blocked: " + e.message); }');
+    assert.match(JSON.stringify(result.content), /blocked:/, "memory tools are not registered when disabled");
   } finally {
     if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     chat?.session?.dispose();

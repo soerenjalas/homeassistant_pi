@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- Add automatic per-user household memory (`memory_enabled`, default on): facts the model saves via the auto-allowed codemode tools `memory_save`/`memory_forget` persist in a per-user SQLite FTS5 database (`memory.sqlite`). Relevant memories are recalled automatically — a stable digest at session start plus a per-turn FTS5 search of each user message (injecting only when matches exist, keeping the prompt cache warm) — and reinforced on recall, while a 14-day half-life decay forgets memories that are never used. Writes are validated, deduplicated, capped, and redacted before persisting; recalled notes are injected under an explicit untrusted-data heading. The status line shows the memory count; disable with `memory_enabled: false`.
+
 ## 0.1.16
 
 - Fix chart validation mismatch: the server now enforces the 4000-points-total limit the browser and this doc already promised (per-series caps alone allowed 8×2000 points, which then failed to render).
