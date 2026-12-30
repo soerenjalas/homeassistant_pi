@@ -9,6 +9,7 @@ import { redactMcpText, parseModelRef } from "./mcp-config.mjs";
 import { validateChart, chartBlock, chartToolSchema } from "./chart-spec.mjs";
 import { localTools } from "./local-tools.mjs";
 import { Memory, memoryTools } from "./memory.mjs";
+import { extractEntityIds } from "./ha-client.mjs";
 
 const prompt = `You are Pi, a careful Home Assistant assistant. Answer in the user's language.
 Use only Home Assistant MCP tools and the web search tools through codemode. Discover the currently connected tools with searchTools and describeTool; do not assume old conversation tools are still available.
@@ -239,6 +240,8 @@ export class Chat {
   async awaitApproval(event, ctx) {
     const notifier = this.config.notifier;
     const promise = this.approvals.request(event.toolCallId, event.toolName, event.input, ctx.signal);
+    const entry = this.approvals.get(event.toolCallId);
+    if (entry) void this.enrichApproval(event.toolCallId, entry, event.input).catch(() => {});
     let timer;
     let notified = false;
     if (notifier) {
@@ -259,6 +262,18 @@ export class Chat {
           .catch((error) => console.error("pi: notification dismiss failed:", error.message));
       }
     }
+  }
+
+  // Best-effort enrichment of the approval card with friendly names and current states for
+  // entity_ids in the tool input. Read-only, cached client-side; never blocks the approval.
+  async enrichApproval(id, entry, input) {
+    const client = this.config.haClient;
+    if (!client) return;
+    const ids = extractEntityIds(input).slice(0, 8);
+    if (!ids.length) return;
+    const entities = (await Promise.all(ids.map((entityId) => client.getState(entityId)))).filter(Boolean);
+    // Attach only while the approval is still pending (not answered or expired meanwhile).
+    if (entities.length && this.approvals.get(id) === entry) entry.context = { entities };
   }
 
   async run(message, images = []) {
@@ -321,6 +336,7 @@ export class Chat {
       draft: redactMcpText(this.draft, this.config), activity: this.activity,
       approvals: this.approvals.list().map((item) => ({ ...item,
         input: JSON.parse(redactMcpText(JSON.stringify(item.input), this.config)),
+        context: item.context ? JSON.parse(redactMcpText(JSON.stringify(item.context), this.config)) : null,
       })),
       messages: (this.session?.messages ?? []).filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({ role: m.role, text: redactMcpText(textContent(m), this.config) })).filter((m) => m.text).slice(-80),

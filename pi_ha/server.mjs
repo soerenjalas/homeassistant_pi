@@ -6,6 +6,7 @@ import { requireUser } from "./security.mjs";
 import { mcpConfig, websearchConfig, haApiConfig, redactMcpText } from "./mcp-config.mjs";
 import { validateImages } from "./image-input.mjs";
 import { createNotifier } from "./notify.mjs";
+import { createHaClient } from "./ha-client.mjs";
 
 process.umask(0o077);
 const options = JSON.parse(await readFile(process.env.PI_HA_OPTIONS || "/data/options.json", "utf8"));
@@ -32,6 +33,7 @@ config.notifier = createNotifier({
   enabled: options.notify_enabled !== false,
   redact: (text) => redactMcpText(text, config),
 });
+config.haClient = createHaClient({ token: haApi.token, baseUrl: haApi.baseUrl });
 const assets = new Map(await Promise.all([
   ["/", "index.html", "text/html; charset=utf-8"],
   ["/app.js", "app.js", "text/javascript; charset=utf-8"],

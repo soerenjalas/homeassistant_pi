@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- Richer approval cards: when a tool input references `entity_id`s, the card now shows each entity's friendly name and current state (e.g. *Wohnzimmer Lampe (light.wohnzimmer): aktuell off*) above the exact arguments. Read-only HA API lookups with a 30 s cache, best-effort — approvals never depend on them.
+
 ## 0.1.22
 
 - Approval notifications via Home Assistant (`notify_enabled`, default on): when a write approval stays pending for ~20 seconds, Pi creates a persistent notification with the tool name, redacted arguments, and a deep link back into the panel, and dismisses it once the approval is answered, denied, stopped, or expires. Best-effort — HA API failures are logged and never block approvals. Uses the Supervisor token (`homeassistant_api: true`); per-user notification ids.

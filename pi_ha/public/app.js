@@ -196,12 +196,22 @@ async function update() {
       const card = document.createElement("article"); card.className = "approval";
       const title = document.createElement("strong"); title.textContent = "Aktion bestätigen";
       const name = document.createElement("p"); name.textContent = pending.tool.replace(/^mcp__[a-z0-9_]+__/, "");
+      card.append(title, name);
+      if (pending.context?.entities?.length) {
+        const ctx = document.createElement("div"); ctx.className = "approval-context";
+        for (const e of pending.context.entities) {
+          const line = document.createElement("p");
+          line.textContent = `${e.friendly_name || e.entity_id} (${e.entity_id}): aktuell ${e.state}${e.unit ? ` ${e.unit}` : ""}`;
+          ctx.append(line);
+        }
+        card.append(ctx);
+      }
       const args = document.createElement("pre"); args.textContent = JSON.stringify(pending.input, null, 2);
       const yes = document.createElement("button"); yes.textContent = "Einmal erlauben";
       const no = document.createElement("button"); no.textContent = "Ablehnen";
       const decide = (approved) => { yes.disabled = true; no.disabled = true; return action("approval", { id: pending.id, approved }); };
       yes.onclick = () => decide(true); no.onclick = () => decide(false);
-      card.append(title, name, args, yes, no); $("approvals").append(card);
+      card.append(args, yes, no); $("approvals").append(card);
     }
     approvalsKey = nextApprovals;
   }

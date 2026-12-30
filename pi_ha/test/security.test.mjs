@@ -41,6 +41,21 @@ test("approval is one-shot, bound to its arguments and instance", async () => {
   assert.equal(a.answer("1", true), true); assert.equal(await wait, true);
   assert.equal(a.answer("1", true), false);
 });
+
+test("approval entries expose get() and carry enrichment context in list()", async () => {
+  const a = new Approvals();
+  const wait = a.request("42", "set_light", { entity_id: "light.x" });
+  const entry = a.get("42");
+  assert.ok(entry, "get returns the pending entry");
+  assert.equal(a.get("nope"), undefined);
+  entry.context = { entities: [{ entity_id: "light.x", state: "off", friendly_name: "Lampe" }] };
+  const listed = a.list()[0];
+  assert.equal(listed.id, "42");
+  assert.equal(listed.context.entities[0].friendly_name, "Lampe");
+  a.answer("42", true);
+  await wait;
+  assert.equal(a.list().length, 0);
+});
 test("denial, timeout, stop, and already-aborted requests fail closed", async () => {
   const a = new Approvals(10);
   const wait = a.request("deny", "write", {}); a.answer("deny", false); assert.equal(await wait, false);

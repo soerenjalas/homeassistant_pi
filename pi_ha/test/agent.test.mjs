@@ -308,6 +308,48 @@ test("pending approvals notify via HA after the delay and dismiss on resolution"
   }
 });
 
+test("approval cards are enriched with friendly names and current state", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "set_light", description: "Change light", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: false } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    const lookups = [];
+    const haClient = {
+      getState: async (entityId) => {
+        lookups.push(entityId);
+        return { entity_id: entityId, state: "off", friendly_name: "Wohnzimmer Lampe", unit: null };
+      },
+    };
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url, haClient }).init();
+    const session = await chat.getSession();
+    await waitForTools(session, "mcp__homeassistant__", 1);
+    const execute = makeExecutor(session);
+    const write = execute('text(await tools.mcp__homeassistant__set_light({entity_id:"light.wohnzimmer", state:"on"}));');
+    const approval = await waitForApproval(chat);
+    // Enrichment is async and best-effort: wait for the context to attach.
+    let enriched = null;
+    for (let i = 0; i < 100 && !enriched; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      enriched = chat.approvals.list()[0]?.context ?? null;
+    }
+    assert.ok(enriched, "context attached while pending");
+    assert.deepEqual(lookups, ["light.wohnzimmer"]);
+    assert.equal(enriched.entities[0].friendly_name, "Wohnzimmer Lampe");
+    assert.equal(enriched.entities[0].state, "off");
+    const status = await chat.status();
+    assert.equal(status.approvals[0].context.entities[0].friendly_name, "Wohnzimmer Lampe", "status carries context");
+    chat.approvals.answer(approval.id, true);
+    await write;
+    assert.equal(chat.approvals.list().length, 0);
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("an unreachable websearch server does not block chat", { timeout: 40000 }, async () => {
   const ha = await startFakeMcp([
     { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },

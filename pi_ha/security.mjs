@@ -53,6 +53,7 @@ export class Approvals {
     entry.finish(approved === true);
     return true;
   }
+  get(id) { return this.pending.get(id); }
   cancel() { for (const item of [...this.pending.values()]) item.finish(false); }
-  list() { return [...this.pending].map(([id, { tool, input }]) => ({ id, tool, input })); }
+  list() { return [...this.pending].map(([id, { tool, input, context }]) => ({ id, tool, input, context })); }
 }
