@@ -54,28 +54,21 @@ function message(role, text) {
 }
 const messageList = createMessageList($("messages"), message, "Frag mich nach dem Zustand deines Zuhauses, Verläufen oder Gerätesteuerung. Änderungen werden dir vor der Ausführung zur Bestätigung gezeigt.");
 
+// Read via FileReader data URL only: iOS Safari frequently fails to decode clipboard files via
+// blob URLs, and data URLs also keep the preview independent of blob-URL lifecycle/CSP quirks.
 function loadImage(file) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      // iOS Safari frequently fails to decode clipboard files via blob URLs; reading the
-      // bytes into a data URL works reliably there. HEIC photos also decode this way in Safari.
-      const reader = new FileReader();
-      reader.onload = () => {
-        const fallback = new Image();
-        fallback.onload = () => resolve(fallback);
-        fallback.onerror = () => reject(new Error(
-          `Bild konnte nicht geladen werden (${file.type || "unbekannter Typ"}, ${Math.max(1, Math.round(file.size / 1024))} KB)`,
-        ));
-        fallback.src = String(reader.result);
-      };
-      reader.onerror = () => reject(new Error("Bild konnte nicht gelesen werden"));
-      reader.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(
+        `Bild konnte nicht geladen werden (${file.type || "unbekannter Typ"}, ${Math.max(1, Math.round(file.size / 1024))} KB)`,
+      ));
+      img.src = String(reader.result);
     };
-    img.src = url;
+    reader.onerror = () => reject(new Error("Bild konnte nicht gelesen werden"));
+    reader.readAsDataURL(file);
   });
 }
 function blobToBase64(blob) {
@@ -103,7 +96,7 @@ async function downscaleImage(file) {
     if (!blob) throw new Error("Bild konnte nicht verarbeitet werden");
     const data = await blobToBase64(blob);
     if (data.length <= MAX_IMAGE_B64) {
-      return { data, mimeType: "image/jpeg", previewUrl: URL.createObjectURL(blob), name: file.name };
+      return { data, mimeType: "image/jpeg", name: file.name };
     }
     maxDim = Math.round(maxDim * 0.7);
     quality = Math.max(0.4, quality - 0.15);
@@ -115,17 +108,18 @@ function renderAttachments() {
   box.hidden = attachments.length === 0;
   box.replaceChildren(...attachments.map((a, i) => {
     const item = document.createElement("span"); item.className = "attachment";
-    const img = document.createElement("img"); img.src = a.previewUrl; img.alt = a.name;
+    const img = document.createElement("img");
+    img.src = `data:${a.mimeType};base64,${a.data}`;
+    img.alt = a.name;
     const remove = document.createElement("button");
     remove.type = "button"; remove.textContent = "×";
     remove.setAttribute("aria-label", `Bild ${a.name} entfernen`);
-    remove.onclick = () => { URL.revokeObjectURL(a.previewUrl); attachments.splice(i, 1); renderAttachments(); };
+    remove.onclick = () => { attachments.splice(i, 1); renderAttachments(); };
     item.append(img, remove);
     return item;
   }));
 }
 function clearAttachments() {
-  for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
   attachments = [];
   renderAttachments();
 }

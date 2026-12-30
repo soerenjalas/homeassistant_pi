@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21
+
+- Fix empty image previews: the CSP `img-src` directive did not allow `blob:` URLs, which blocked every blob-URL image load (the original paste failure and the empty preview frame). `img-src` now includes `blob:`, and the image pipeline no longer uses blob URLs at all — source loading reads via FileReader data URL and previews render from the same base64 data that is sent, removing the object-URL lifecycle entirely.
+
 ## 0.1.20
 
 - Fix pasting iPhone screenshots from the clipboard: image loading now falls back from blob URLs to a FileReader data URL (iOS Safari frequently fails to decode clipboard files via blob URLs), accepts any `image/*` type including HEIC (Safari decodes it and the canvas converts to JPEG for transport), reads clipboard items as well as files, and includes type/size in error messages for easier diagnosis.
