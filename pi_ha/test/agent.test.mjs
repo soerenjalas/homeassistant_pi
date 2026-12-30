@@ -262,6 +262,52 @@ test("run passes images through to session.prompt", { timeout: 40000 }, async ()
   }
 });
 
+test("pending approvals notify via HA after the delay and dismiss on resolution", { timeout: 40000 }, async () => {
+  const ha = await startFakeMcp([
+    { name: "set_light", description: "Change light", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: false } },
+  ]);
+  const dir = await makeAuthDir(); let chat;
+  try {
+    const events = [];
+    const notifier = {
+      delayMs: 150,
+      notifyPending: async (n) => { events.push(["notify", n]); },
+      dismiss: async (u) => { events.push(["dismiss", u]); },
+    };
+    chat = await new Chat(dir, { model: "gpt-6.1-sol", mcpUrl: ha.url, notifier }, "Admin_1").init();
+    const session = await chat.getSession();
+    await waitForTools(session, "mcp__homeassistant__", 1);
+    const execute = makeExecutor(session);
+
+    // Slow approval: notification fires after the delay, dismiss on answer.
+    const slow = execute('text(await tools.mcp__homeassistant__set_light({}));');
+    const approval = await waitForApproval(chat);
+    await new Promise((r) => setTimeout(r, 400)); // past the 150ms delay, still pending
+    assert.deepEqual(events.map((e) => e[0]), ["notify"]);
+    assert.equal(events[0][1].userId, "Admin_1");
+    assert.equal(events[0][1].tool, "mcp__homeassistant__set_light");
+    chat.approvals.answer(approval.id, true);
+    await slow;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(events.map((e) => e[0]), ["notify", "dismiss"]);
+    assert.equal(events[1][1], "Admin_1");
+
+    // Fast approval: answered well before the delay — no notification at all.
+    events.length = 0;
+    const fast = execute('text(await tools.mcp__homeassistant__set_light({}));');
+    const fastApproval = await waitForApproval(chat);
+    chat.approvals.answer(fastApproval.id, true);
+    await fast;
+    await new Promise((r) => setTimeout(r, 400)); // past the delay; the timer was cleared
+    assert.deepEqual(events, [], "no notification when answered quickly");
+  } finally {
+    if (chat?.session) await chat.session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    chat?.session?.dispose();
+    await stopFakeMcp(ha);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("an unreachable websearch server does not block chat", { timeout: 40000 }, async () => {
   const ha = await startFakeMcp([
     { name: "get_status", description: "Read home state", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },

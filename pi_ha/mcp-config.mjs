@@ -21,6 +21,16 @@ export function mcpConfig(options, env = process.env) {
 
 export const DEFAULT_WEBSEARCH_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa";
 
+// HA core API access for add-on features beyond MCP (e.g. approval notifications).
+// homeassistant_api: true provides the Supervisor token; the supervisor proxy maps
+// /core/api/* to HA's /api/* (same base the built-in MCP URL uses).
+export function haApiConfig(env = process.env) {
+  return {
+    token: env.SUPERVISOR_TOKEN || env.PI_HA_TOKEN || "",
+    baseUrl: env.PI_HA_API_BASE || "http://supervisor/core/api",
+  };
+}
+
 export function websearchConfig(options, env = process.env) {
   const custom = options.websearch_url ?? env.PI_HA_WEBSEARCH_URL ?? DEFAULT_WEBSEARCH_URL;
   if (typeof custom !== "string") throw new Error("websearch_url must be a URL or empty");

@@ -17,3 +17,6 @@ configuration:
   memory_enabled:
     name: Automatisches Gedächtnis
     description: Der Agent merkt sich dauerhafte Fakten übers Zuhause chatübergreifend in einer benutzereigenen SQLite-Datenbank, ruft relevante Notizen automatisch ab und vergisst ungenutzte. Speicherungen laufen automatisch (validiert, redacted, begrenzt). Deaktivieren schaltet das Gedächtnis aus.
+  notify_enabled:
+    name: Bestätigungs-Benachrichtigungen
+    description: Bleibt eine Änderungs-Bestätigung ca. 20 Sekunden offen, wird eine Home-Assistant-Benachrichtigung mit Link zum Pi-Panel gesendet und bei Erledigung wieder entfernt. Deaktivieren schaltet die Benachrichtigungen aus.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- Approval notifications via Home Assistant (`notify_enabled`, default on): when a write approval stays pending for ~20 seconds, Pi creates a persistent notification with the tool name, redacted arguments, and a deep link back into the panel, and dismisses it once the approval is answered, denied, stopped, or expires. Best-effort — HA API failures are logged and never block approvals. Uses the Supervisor token (`homeassistant_api: true`); per-user notification ids.
+
 ## 0.1.21
 
 - Fix empty image previews: the CSP `img-src` directive did not allow `blob:` URLs, which blocked every blob-URL image load (the original paste failure and the empty preview frame). `img-src` now includes `blob:`, and the image pipeline no longer uses blob URLs at all — source loading reads via FileReader data URL and previews render from the same base64 data that is sent, removing the object-URL lifecycle entirely.

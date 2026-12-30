@@ -50,8 +50,8 @@ export class Chat {
   activity = "";
   approvals = new Approvals();
   login = { active: false };
-  constructor(dir, config) {
-    this.dir = dir; this.config = config; this.selectedModel = { provider: "openai-codex", model: config.model };
+  constructor(dir, config, userId = "") {
+    this.dir = dir; this.config = config; this.userId = userId; this.selectedModel = { provider: "openai-codex", model: config.model };
     this.memory = config.memoryEnabled === false ? null : new Memory(dir, config);
     this.memoryBaseIds = new Set();
   }
@@ -191,7 +191,7 @@ export class Chat {
         if (policy === "deny") return { block: true, reason: "Only codemode and Home Assistant MCP are permitted" };
         this.activity = event.toolName;
         if (policy === "allow") return;
-        const approved = await this.approvals.request(event.toolCallId, event.toolName, event.input, ctx.signal);
+        const approved = await this.awaitApproval(event, ctx);
         await appendFile(join(this.dir, "approvals.jsonl"), JSON.stringify({
           at: new Date().toISOString(), tool: event.toolName, input: event.input, approved,
         }) + "\n", { mode: 0o600 });
@@ -232,6 +232,33 @@ export class Chat {
       }
     });
     return session;
+  }
+
+  // Wait for a one-shot approval; if it stays pending past the notifier delay (the user is
+  // probably away from the panel), notify via HA and dismiss the notification on resolution.
+  async awaitApproval(event, ctx) {
+    const notifier = this.config.notifier;
+    const promise = this.approvals.request(event.toolCallId, event.toolName, event.input, ctx.signal);
+    let timer;
+    let notified = false;
+    if (notifier) {
+      timer = setTimeout(() => {
+        if (!this.approvals.list().some((a) => a.id === event.toolCallId)) return;
+        notified = true;
+        void notifier.notifyPending({ userId: this.userId, tool: event.toolName, input: event.input })
+          .catch((error) => console.error("pi: approval notification failed:", error.message));
+      }, notifier.delayMs);
+      timer.unref?.();
+    }
+    try {
+      return await promise;
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (notified && notifier) {
+        void notifier.dismiss(this.userId)
+          .catch((error) => console.error("pi: notification dismiss failed:", error.message));
+      }
+    }
   }
 
   async run(message, images = []) {

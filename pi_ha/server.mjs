@@ -3,8 +3,9 @@ import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Chat } from "./agent.mjs";
 import { requireUser } from "./security.mjs";
-import { mcpConfig, websearchConfig, redactMcpText } from "./mcp-config.mjs";
+import { mcpConfig, websearchConfig, haApiConfig, redactMcpText } from "./mcp-config.mjs";
 import { validateImages } from "./image-input.mjs";
+import { createNotifier } from "./notify.mjs";
 
 process.umask(0o077);
 const options = JSON.parse(await readFile(process.env.PI_HA_OPTIONS || "/data/options.json", "utf8"));
@@ -24,6 +25,13 @@ const config = {
   memoryEnabled: options.memory_enabled !== false,
   mistralApiKey: typeof options.mistral_api_key === "string" && options.mistral_api_key ? options.mistral_api_key : null,
 };
+const haApi = haApiConfig();
+config.notifier = createNotifier({
+  token: haApi.token,
+  baseUrl: haApi.baseUrl,
+  enabled: options.notify_enabled !== false,
+  redact: (text) => redactMcpText(text, config),
+});
 const assets = new Map(await Promise.all([
   ["/", "index.html", "text/html; charset=utf-8"],
   ["/app.js", "app.js", "text/javascript; charset=utf-8"],
@@ -46,7 +54,7 @@ async function getChat(user) {
     // Store the raw init promise: a caller-side timeout must not abandon it, or the next
     // request would build a second Chat (and ModelRuntime) over the same auth.json, racing
     // OAuth token refreshes. Genuine failures still evict so a later request retries fresh.
-    const promise = new Chat(join(dataDir, user), config).init();
+    const promise = new Chat(join(dataDir, user), config, user).init();
     chats.set(user, promise);
     promise.catch(() => { if (chats.get(user) === promise) chats.delete(user); });
   }

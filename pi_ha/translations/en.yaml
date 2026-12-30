@@ -17,3 +17,6 @@ configuration:
   memory_enabled:
     name: Automatic memory
     description: The agent remembers durable household facts across chats in a per-user SQLite database, recalls relevant notes automatically, and forgets unused ones. Writes are automatic (validated, redacted, capped). Disable to turn memory off.
+  notify_enabled:
+    name: Approval notifications
+    description: When a write approval stays pending for ~20 seconds, send a Home Assistant persistent notification with a link back to the Pi panel, and dismiss it once the approval is resolved. Disable to turn notifications off.
